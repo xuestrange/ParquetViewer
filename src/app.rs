@@ -2060,6 +2060,14 @@ impl Viewer {
             }
         }
     }
+    fn table_shortcuts_enabled(&self) -> bool {
+        self.panel.is_none()
+            && self.selection_menu.is_none()
+            && self.axis_menu.is_none()
+            && self.settings_menu.is_none()
+            && !self.file_menu_open
+    }
+
     fn inspect(&mut self, cx: &mut Context<Self>) {
         if self.csv_browse.is_some() {
             self.inspect_csv_browse_selection(cx);
@@ -4219,8 +4227,11 @@ impl Render for Viewer {
                     this.select_all(cx)
                 }
             }))
-            .on_action(cx.listener(|this, _: &Inspect, _, cx| {
-                if this.panel.is_none() && this.busy.is_none() {
+            .on_action(cx.listener(|this, _: &Inspect, window, cx| {
+                if !this.focus.is_focused(window) {
+                    // Let a focused toolbar button handle Return itself.
+                    cx.propagate();
+                } else if this.table_shortcuts_enabled() && this.busy.is_none() {
                     this.inspect(cx);
                 }
             }))
@@ -4310,20 +4321,19 @@ impl Render for Viewer {
                 }),
             )
             .on_key_down(cx.listener(|this, event: &gpui::KeyDownEvent, window, cx| {
-                if !this.focus.is_focused(window)
-                    || this.panel.is_some()
-                    || this.selection_menu.is_some()
-                    || this.axis_menu.is_some()
-                    || this.settings_menu.is_some()
-                    || this.file_menu_open
-                    || this.result.is_none()
-                {
+                if !this.focus.is_focused(window) || !this.table_shortcuts_enabled() {
+                    return;
+                }
+                if event.keystroke.key == "tab" {
+                    toolbar::move_toolbar_focus(event, window, cx);
                     return;
                 }
                 let Some((anchor, (row, col))) = this.selection else {
                     return;
                 };
-                let result = this.result.as_ref().unwrap();
+                let Some(result) = this.result.as_ref() else {
+                    return;
+                };
                 let last_row = this.table_row_count().saturating_sub(1);
                 let last_column = result.columns.len().saturating_sub(1);
                 let jump = event.keystroke.modifiers.platform || event.keystroke.modifiers.control;

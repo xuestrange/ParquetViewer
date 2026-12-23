@@ -35,6 +35,15 @@ pub(crate) fn button(
     style: ButtonStyle,
     enabled: bool,
 ) -> Stateful<Div> {
+    style_button(div().id(id), c, style, enabled)
+}
+
+pub(crate) fn style_button<B: Styled + StatefulInteractiveElement + IntoElement>(
+    button: B,
+    c: Colors,
+    style: ButtonStyle,
+    enabled: bool,
+) -> B {
     let (foreground, fill, border, hover, pressed) = match style {
         ButtonStyle::Standard => (c.text, rgb(c.surface), rgb(c.border), c.hover, c.selected),
         ButtonStyle::Primary => (
@@ -46,8 +55,7 @@ pub(crate) fn button(
         ),
         ButtonStyle::Quiet => (c.text, rgba(0), rgba(0), c.hover, c.selected),
     };
-    div()
-        .id(id)
+    button
         .h(px(HEIGHT))
         .px(px(9.))
         .flex_shrink_0()

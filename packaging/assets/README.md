@@ -57,9 +57,9 @@ The checked state uses the theme's blue primary fill and white Lucide check;
 the unchecked state uses a clear input border. The owning control retains its
 localized visible label, tooltip, enabled state and input behavior.
 
-Commands keep visible text and localized tooltips. GPUI 0.2.2 does not expose an
-ARIA/AX label API here; using vector glyphs alone does not establish screen-reader
-support. `command-icons-preview.svg` and `command-icons-preview.png` compare
+Toolbar commands use GPUI Kit buttons with localized accessible names and
+stable accessibility identifiers. Each command keeps its visible text and
+localized tooltip. `command-icons-preview.svg` and `command-icons-preview.png` compare
 light/dark glyphs and selection states. The application preview is
 `app-icon-1024.png`.
 

@@ -87,7 +87,7 @@ impl Viewer {
         label: &'static str,
         width: f32,
         cx: &Context<Self>,
-    ) -> gpui::Stateful<gpui::Div> {
+    ) -> gpui::base::Button {
         let c = Colors::new(self.preferences.dark);
         let Command {
             id,
@@ -98,7 +98,15 @@ impl Viewer {
             handler,
             ..
         } = command;
-        controls::button(id, c, ButtonStyle::Quiet, enabled)
+        let button = gpui::base::Button::new(id)
+            .accessibility_id(id)
+            .accessibility_label(t(label))
+            .disabled(!enabled)
+            .when(hint != label, |button| button.aria_description(t(hint)))
+            .when(!matches!(id, "loaded-first" | "loaded-last"), |button| {
+                button.aria_expanded(active)
+            });
+        controls::style_button(button, c, ButtonStyle::Quiet, enabled)
             .h(px(24.))
             .w(px(width))
             .px_0()
@@ -251,6 +259,11 @@ impl Viewer {
         };
         let area = div()
             .id("command-area")
+            .role(gpui::Role::Toolbar)
+            .on_key_down(move_toolbar_focus)
+            .on_action(cx.listener(|this, _: &Dismiss, window, cx| {
+                this.focus.focus(window, cx);
+            }))
             .w_full()
             .h(px(layout.height))
             .flex_shrink_0()
@@ -280,5 +293,90 @@ impl Viewer {
         } else {
             area.child(top(left.child(analysis).child(loading)))
         }
+    }
+}
+
+pub(super) fn move_toolbar_focus(event: &gpui::KeyDownEvent, window: &mut Window, cx: &mut App) {
+    let modifiers = event.keystroke.modifiers;
+    if event.keystroke.key != "tab"
+        || modifiers.control
+        || modifiers.alt
+        || modifiers.platform
+        || modifiers.function
+    {
+        return;
+    }
+    if modifiers.shift {
+        window.focus_prev(cx);
+    } else {
+        window.focus_next(cx);
+    }
+    cx.stop_propagation();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use gpui::{AppContext, TestAppContext, test::TestWindowExt};
+
+    #[gpui::test]
+    fn toolbar_exposes_commands_and_skips_disabled_buttons(cx: &mut TestAppContext) {
+        cx.update(|cx| {
+            gpui::init(cx);
+            cx.set_global(SharedPreferences(Preferences {
+                language: Language::English,
+                ..Default::default()
+            }));
+            cx.set_global(MainWindowRegistry::default());
+            cx.bind_keys([
+                KeyBinding::new("escape", Dismiss, None),
+                KeyBinding::new("enter", Inspect, Some("Viewer")),
+            ]);
+        });
+        let handle = cx.open_window(size(px(1280.), px(800.)), |window, cx| {
+            let viewer = Viewer::new(0, cx);
+            viewer.focus.focus(window, cx);
+            viewer
+        });
+        cx.update_window(handle.into(), |_, window, cx| {
+            window.render_frame(cx);
+            let fields = window.find("fields");
+            assert_eq!(fields.author_id(), Some("fields"));
+            assert_eq!(fields.role(), Some(gpui::Role::Button));
+            assert_eq!(fields.label(), Some("Fields"));
+            assert_eq!(fields.disabled(), Some(true));
+            window.press("tab", cx);
+            assert_eq!(window.find("settings").focused(), Some(true));
+            window.press("escape", cx);
+            assert_ne!(window.find("settings").focused(), Some(true));
+            window.press("tab", cx);
+            window.press("tab", cx);
+            assert_eq!(window.find("file-menu-trigger").focused(), Some(true));
+            window.press("tab", cx);
+            assert_eq!(window.find("settings").focused(), Some(true));
+            window.press("shift-tab", cx);
+            window.press("enter", cx);
+        })
+        .unwrap();
+        cx.update(|cx| {
+            let viewer = handle.read(cx).unwrap();
+            assert!(viewer.file_menu_open);
+            assert!(!viewer.table_shortcuts_enabled());
+        });
+        cx.update_window(handle.into(), |_, window, cx| {
+            window.press("escape", cx);
+            window.press("tab", cx);
+            window.press("space", cx);
+            assert_eq!(window.find("settings").expanded(), Some(true));
+            window.press("escape", cx);
+            window.click("settings", cx);
+        })
+        .unwrap();
+        cx.update(|cx| {
+            let viewer = handle.read(cx).unwrap();
+            assert!(!viewer.file_menu_open);
+            assert!(viewer.settings_menu.is_some());
+            assert!(!viewer.table_shortcuts_enabled());
+        });
     }
 }

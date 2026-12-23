@@ -1,8 +1,7 @@
 //! Lucide 1.65.0 command artwork (ISC; Feather-derived icons retain MIT),
 //! embedded and cached without an AssetSource, file reads or runtime network.
 //! See packaging/assets/README.md and THIRD_PARTY_NOTICES.md for the pinned source.
-//! Use visible command labels and
-//! tooltips alongside the glyphs; this GPUI version has no ARIA/AX label API.
+//! Keep visible and accessible names on the owning controls alongside the glyphs.
 
 use std::sync::{Arc, OnceLock};
 
