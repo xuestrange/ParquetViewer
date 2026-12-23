@@ -91,7 +91,7 @@ impl ClientInner {
 
     fn try_reserve_cache(&self, bytes: usize) -> Option<()> {
         self.cache_bytes
-            .fetch_update(Ordering::AcqRel, Ordering::Acquire, |current| {
+            .try_update(Ordering::AcqRel, Ordering::Acquire, |current| {
                 let next = current.checked_add(bytes)?;
                 (next <= self.cache_limit_bytes()).then_some(next)
             })

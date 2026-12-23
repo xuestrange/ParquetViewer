@@ -61,7 +61,7 @@ impl Viewer {
         }
         if self.statistics_tab.is_some() {
             self.close_statistics_sidebar(cx);
-            self.focus.focus(window);
+            self.focus.focus(window, cx);
         } else if self.busy.is_none()
             && self.panel.is_none()
             && self
@@ -115,7 +115,7 @@ impl Viewer {
                 self.prepare_aggregation_editor(cx);
             }
         }
-        self.focus.focus(window);
+        self.focus.focus(window, cx);
         cx.notify();
     }
 
@@ -136,7 +136,7 @@ impl Viewer {
             .children(tabs.into_iter().map(|(id, tab)| {
                 let selected = active == tab;
                 controls::segment(id, c, selected)
-                    .flex_grow()
+                    .flex_grow(1.)
                     .min_w_0()
                     .child(div().truncate().child(t(tab.label())))
                     .when(!can_switch && !selected, |el| {
@@ -188,7 +188,7 @@ impl Viewer {
                             .tooltip(icons::tooltip(t("Close"), self.preferences.dark))
                             .on_click(cx.listener(|this, _, window, cx| {
                                 this.close_statistics_sidebar(cx);
-                                this.focus.focus(window);
+                                this.focus.focus(window, cx);
                             })),
                     ),
             )

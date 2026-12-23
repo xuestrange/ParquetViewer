@@ -118,17 +118,20 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-## GPUI and the text input adaptation
+## GPUI Kit, GPUI and the adapted controls
 
-- Project: [zed-industries/zed — GPUI](https://github.com/zed-industries/zed/tree/main/crates/gpui).
-- Crate version: `gpui 0.2.2`.
+- Projects: [Longbridge GPUI Kit](https://github.com/longbridge/gpui-kit/tree/v1.1.0) and [Zed GPUI](https://github.com/zed-industries/gpui).
+- Crate versions: `gpui-kit` and `gpui-base` 1.1.0, `gpui` and `gpui_platform` 0.3.0.
 - License: Apache License 2.0.
 - Copyright: 2022–2025 Zed Industries, Inc.
 
 `src/text_input.rs` is adapted from
 [`crates/gpui/examples/input.rs` at commit `69e2130295c2649963eb639fc70b4f2ee8ea1624`](https://github.com/zed-industries/zed/blob/69e2130295c2649963eb639fc70b4f2ee8ea1624/crates/gpui/examples/input.rs).
 The adaptation adds application-specific editing, events, and multiline behavior.
-The complete upstream GPUI copyright notice and license are reproduced below.
+`src/table_list.rs` retains the viewer's fixed-height list implementation,
+adapted from the locally modified [GPUI 0.2.2 list](https://docs.rs/crate/gpui/0.2.2/source/src/elements/list.rs).
+Wrapped rows use the GPUI 0.3.0 list. The complete upstream GPUI copyright
+notice and Apache license are reproduced below.
 
 <details>
 <summary>GPUI Apache License 2.0</summary>
@@ -363,7 +366,11 @@ Apache License
 
 ## mimalloc on macOS
 
-The macOS Rust allocator uses [`mimalloc`](https://github.com/purpleprotocol/mimalloc_rust) `0.1.48` and `libmimalloc-sys` `0.1.44`, which compiles [Microsoft mimalloc](https://github.com/microsoft/mimalloc) `3.1.5` into the app. Each component is distributed under the MIT License.
+The app uses Microsoft's [mimalloc](https://github.com/microsoft/mimalloc)
+3.7.3 with the matching `mimalloc` and `libmimalloc-sys` Rust bindings.
+The Rust bindings credit Microsoft Research and Daan Leijen (2018–2026).
+The original Rust crate was maintained by Octavian Oncescu. All three
+components are distributed under the MIT License.
 
 Rust binding license:
 
@@ -424,7 +431,7 @@ SOFTWARE.
 ## Apache Arrow, Parquet and DataFusion
 
 - Projects: [apache/arrow-rs](https://github.com/apache/arrow-rs) and [apache/datafusion](https://github.com/apache/datafusion).
-- Crate versions: Arrow/Parquet `58.4.1`, DataFusion `54.1.0`.
+- Crate versions: Arrow/Parquet `60.2.0`, DataFusion `56.0.0`.
 - License: Apache License 2.0; the complete license text is reproduced above.
 - Arrow/Parquet provide typed buffers, kernels and file I/O. DataFusion provides
   the in-process Arrow-native query executor. No DuckDB runtime is distributed
@@ -444,13 +451,13 @@ The Apache Software Foundation (http://www.apache.org/).
 ## rust_xlsxwriter
 
 - Project: [jmcnamara/rust_xlsxwriter](https://github.com/jmcnamara/rust_xlsxwriter).
-- Crate version: `0.90.2`.
+- Crate version: `0.107.0`.
 - License: MIT OR Apache-2.0. The MIT option is reproduced here.
 
 ```text
 MIT License
 
-Copyright 2022-2025 John McNamara <jmcnamara@cpan.org>
+Copyright 2022-2026 John McNamara <jmcnamara@cpan.org>
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -476,13 +483,13 @@ SOFTWARE.
 ## Apache Arrow IPC
 
 - Project: [apache/arrow-rs](https://github.com/apache/arrow-rs).
-- Crate version: `arrow-ipc 58.4.1`.
+- Crate version: `arrow-ipc 60.2.0`.
 - License: Apache License 2.0; the complete license text is reproduced above.
 
 The IPC decoder also uses `flatbuffers 25.12.19`, the Apache-2.0-licensed Rust
 runtime from [google/flatbuffers](https://github.com/google/flatbuffers).
 
-The following notice is reproduced verbatim from `arrow-ipc 58.4.1/NOTICE.txt`:
+The following notice is reproduced verbatim from `arrow-ipc 60.2.0/NOTICE.txt`:
 
 ```text
 Apache Arrow

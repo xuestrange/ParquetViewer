@@ -8,6 +8,7 @@ use arrow::{
     compute::{CastOptions, and, cast_with_options, is_null, kernels::cmp::not_distinct},
     datatypes::DataType,
 };
+use datafusion::common::float_semantics::normalize_floats;
 
 use crate::{aggregation::AggregateResult, columnar::ArrowTable};
 
@@ -74,7 +75,9 @@ pub(super) fn select_group(
                 } else {
                     cast_with_options(value.as_ref(), kind, &cast)?
                 };
-                Some(Scalar::new(key))
+                // DataFusion groups signed zeros together but keeps NaN payloads
+                // distinct. Normalize both comparison inputs, never the source.
+                Some(Scalar::new(normalize_floats(&key)))
             };
             Ok((index, bucket, key))
         })
@@ -96,7 +99,7 @@ pub(super) fn select_group(
                 array
             };
             let matched = match key {
-                Some(key) => not_distinct(&array.as_ref(), key)?,
+                Some(key) => not_distinct(&normalize_floats(array).as_ref(), key)?,
                 None => is_null(array.as_ref())?,
             };
             let matched = match mask {
@@ -228,18 +231,31 @@ mod tests {
     }
 
     #[test]
-    fn floating_keys_keep_signed_zero_and_nan_payloads_distinct() -> Result<()> {
+    fn floating_keys_group_signed_zeros_and_keep_nan_payloads_distinct() -> Result<()> {
+        use arrow::array::{DictionaryArray, Int8Array};
+
         let nan = f64::from_bits(0x7ff8000000000001);
-        let values = vec![
+        let values = Arc::new(Float64Array::from(vec![
             Some(-0.),
             Some(0.),
             Some(f64::NAN),
             None,
             Some(nan),
             Some(nan),
-        ];
-        let details =
-            table(vec![("key", Arc::new(Float64Array::from(values)))])?.with_source_row_start(1);
+            None,
+        ]));
+        let encoded = DictionaryArray::try_new(
+            Int8Array::from(vec![
+                Some(0),
+                Some(1),
+                Some(2),
+                Some(3),
+                Some(4),
+                Some(4),
+                None,
+            ]),
+            values.clone(),
+        )?;
         let groups = table(vec![(
             "key",
             Arc::new(Float64Array::from(vec![Some(-0.), Some(nan), None])),
@@ -249,23 +265,24 @@ mod tests {
             data: groups,
             group_by: vec!["key".into()],
             group_buckets: Vec::new(),
-            input_rows: details.row_count(),
+            input_rows: values.len(),
             elapsed_ms: 0,
         };
         let cancel = AtomicBool::new(false);
-        for (row, expected) in [
-            (0, vec![Some(1)]),
-            (1, vec![Some(5), Some(6)]),
-            (2, vec![Some(4)]),
-        ] {
-            let selected = select_group(&details, &summary, 1, row, &cancel)?;
-            assert_eq!(
-                (0..selected.row_count())
-                    .map(|index| selected.source_row_number(index))
-                    .collect::<Vec<_>>(),
-                expected
-            );
+        for array in [values.clone() as ArrayRef, Arc::new(encoded)] {
+            let details = table(vec![("key", array)])?.with_source_row_start(1);
+            for (row, expected) in [[1, 2], [5, 6], [4, 7]].into_iter().enumerate() {
+                let selected = select_group(&details, &summary, 1, row, &cancel)?;
+                assert_eq!(
+                    (0..selected.row_count())
+                        .map(|index| selected.source_row_number(index).unwrap())
+                        .collect::<Vec<_>>(),
+                    expected
+                );
+            }
         }
+        assert!(values.value(0).is_sign_negative());
+        assert!(values.value(1).is_sign_positive());
         Ok(())
     }
 
@@ -569,6 +586,7 @@ mod tests {
             .records()
             .collect::<std::result::Result<Vec<_>, _>>()?;
         assert_eq!(exported_groups.len(), summary.data.row_count());
+        assert_eq!(exported_groups.len(), 3);
         for (row, exported) in exported_groups.iter().enumerate() {
             let selected = select_group(&details.data, &summary, 2, row, &cancel)?;
             assert_eq!(selected.row_count(), exported[2].parse::<usize>()?);

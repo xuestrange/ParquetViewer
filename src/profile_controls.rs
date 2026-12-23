@@ -265,7 +265,7 @@ impl Viewer {
                 .h_full()
                 .min_w_0()
                 .flex_1()
-                .track_scroll(self.profile_field_scroll.clone()),
+                .track_scroll(&self.profile_field_scroll),
             )
             .when(count > visible_rows, |el| {
                 el.child(
@@ -699,7 +699,7 @@ fn render_counts_chart(chart: &Rc<CategoryChart>, c: Colors, dark: bool) -> gpui
         )
 }
 
-type PlotPaths = [Option<gpui::Path<Pixels>>; 2];
+type PlotPaths = [Option<gpui::Path>; 2];
 
 #[derive(Default)]
 struct PlotGeometry(Option<(Bounds<Pixels>, PlotPaths)>);

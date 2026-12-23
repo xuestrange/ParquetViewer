@@ -155,7 +155,7 @@ impl Viewer {
                             .when(enabled, |row| {
                                 row.on_click(cx.listener(move |this, _, window, cx| {
                                     this.file_menu_open = false;
-                                    this.focus.focus(window);
+                                    this.focus.focus(window, cx);
                                     window.dispatch_action(action.boxed_clone(), cx);
                                     cx.notify();
                                 }))

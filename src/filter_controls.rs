@@ -115,10 +115,10 @@ impl Viewer {
                 self.sync_filter_editor(cx);
             }
             if let Some(editor) = &self.filter_editor {
-                editor.read(cx).focus_first(window, cx);
+                editor.update(cx, |editor, cx| editor.focus_first(window, cx));
             }
         } else {
-            self.focus.focus(window);
+            self.focus.focus(window, cx);
         }
         cx.notify();
     }
@@ -177,7 +177,7 @@ impl Viewer {
                             .tooltip(icons::tooltip(t("Close"), self.preferences.dark))
                             .on_click(cx.listener(|this, _, window, cx| {
                                 this.filter_sidebar_open = false;
-                                this.focus.focus(window);
+                                this.focus.focus(window, cx);
                                 cx.notify();
                             })),
                     ),

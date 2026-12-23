@@ -120,7 +120,16 @@ fn read_range(
     let group = 1;
     let start = Instant::now();
     let indexed = index
-        .then(|| parquet_page_index::for_range(&file, metadata, group, skip, count))
+        .then(|| {
+            parquet_page_index::for_range(
+                &file,
+                metadata,
+                &parquet::arrow::ProjectionMask::all(),
+                group,
+                skip,
+                count,
+            )
+        })
         .flatten();
     let used = indexed.is_some();
     let index_bytes = reads.bytes.load(Ordering::Relaxed);

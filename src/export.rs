@@ -276,14 +276,20 @@ fn write_xlsx(
         "Excel supports at most 1,048,575 data rows plus the header."
     );
     let mut workbook = Workbook::new();
-    // Flushed rows use temporary storage instead of retaining the entire table.
-    let sheet = workbook.add_worksheet_with_constant_memory();
+    // The stream owns its writer. Keep the original handle for sync_all and
+    // publish only after the ZIP has been finalized and cancellation checked.
+    workbook.save_to_writer_start(file.try_clone()?)?;
+    let sheet = workbook.add_worksheet_with_streaming()?;
     sheet.set_name("Parquet data")?;
     sheet.set_freeze_panes(1, 0)?;
+    // Streaming writes the worksheet layout before the first row.
+    if let Some(last_col) = projection.columns.len().checked_sub(1) {
+        sheet.set_used_range(0, 0, data.row_count() as u32, last_col as u16)?;
+        sheet.set_column_range_width(0, last_col as u16, 22.)?;
+    }
     for (index, column) in projection.columns.iter().enumerate() {
         check_excel_text(&column.name)?;
         sheet.write_string(0, index as u16, &column.name)?;
-        sheet.set_column_width(index as u16, 22.)?;
     }
     let mut row_index = 1u32;
     for batch in data.export_batches(BATCH_ROWS, cancel) {
@@ -305,6 +311,7 @@ fn write_xlsx(
                         sheet.write_number(row_index, col, number)?;
                     } else {
                         check_excel_text(&text)?;
+                        // Keep formula-like input literal, even if it starts with '='.
                         sheet.write_string(row_index, col, &text)?;
                     }
                 }
@@ -313,8 +320,7 @@ fn write_xlsx(
         }
     }
     check_cancel(cancel)?;
-    // write_string deliberately never interprets untrusted '=...' as formulas.
-    workbook.save_to_writer(file)?;
+    workbook.save_to_writer_finish()?;
     Ok(())
 }
 
@@ -983,14 +989,11 @@ mod tests {
             Some(NullBuffer::from(vec![true, false, true, true])),
         )?) as ArrayRef;
         let hidden = Arc::new(BinaryArray::from(vec![Some(&vec![9u8; 262_144][..]); 4]));
-        let interval_field = Field::new("span", DataType::FixedSizeBinary(12), true).with_metadata(
-            [(
-                "parquetviewer.logical_type".into(),
-                "INTERVAL_MONTH_DAY_MILLISECOND_LE".into(),
-            )]
-            .into_iter()
-            .collect(),
-        );
+        let interval_field =
+            Field::new("span", DataType::FixedSizeBinary(12), true).with_metadata([(
+                "parquetviewer.logical_type",
+                "INTERVAL_MONTH_DAY_MILLISECOND_LE",
+            )]);
         let intervals = Arc::new(FixedSizeBinaryArray::try_from_sparse_iter_with_size(
             [
                 Some(&[1u8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0][..]),
@@ -1006,13 +1009,11 @@ mod tests {
                 Field::new("id", DataType::Int64, false),
                 Field::new("hidden", DataType::Binary, true),
                 Field::new("record", nested.data_type().clone(), true)
-                    .with_metadata([("note".into(), "preserved".into())].into_iter().collect()),
+                    .with_metadata([("note", "preserved")]),
                 interval_field,
                 Field::new("amount", amounts.data_type().clone(), true),
             ],
-            [("fixture".into(), "project-first".into())]
-                .into_iter()
-                .collect(),
+            [("fixture", "project-first")],
         ));
         let columns = crate::arrow_types::columns_from_schema(&schema);
         let batch = RecordBatch::try_new(
@@ -1348,13 +1349,50 @@ mod tests {
     }
 
     #[test]
+    fn xlsx_stream_preserves_sparse_row_positions_and_literal_text_across_batches() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let path = dir.path().join("sparse.xlsx");
+        let header = "text <&>";
+        let escaped = " 中文😀 & <tag>\r\n_x000D_ ";
+        let mut values = vec![None; BATCH_ROWS + 2];
+        values[BATCH_ROWS - 1] = Some(escaped);
+        values[BATCH_ROWS] = Some("=1+1");
+        let (data, columns) = table(vec![(
+            header,
+            "VARCHAR",
+            Arc::new(StringArray::from(values)),
+        )])?;
+        export(&data, &columns, &path, ExportFormat::Xlsx)?;
+
+        let mut book: Xlsx<_> = open_workbook(&path)?;
+        let mut cells = book.worksheet_cells_reader("Parquet data")?;
+        // The declared range includes the header and the trailing NULL row.
+        assert_eq!(cells.dimensions().end, (BATCH_ROWS as u32 + 2, 0));
+        for (row, text) in [(0, header), (BATCH_ROWS, escaped), (BATCH_ROWS + 1, "=1+1")] {
+            let cell = cells
+                .next_cell_with_formula()?
+                .context("Missing XLSX cell")?;
+            assert_eq!(cell.pos, (row as u32, 0));
+            assert_eq!(cell.value, calamine::DataRef::String(text.into()));
+            assert!(cell.formula.is_none());
+        }
+        assert!(cells.next_cell_with_formula()?.is_none());
+        Ok(())
+    }
+
+    #[test]
     fn excel_cell_limits_preserve_existing_files_and_clean_staging_files() -> Result<()> {
         let dir = tempfile::tempdir()?;
         let too_long = "😀".repeat(16_384);
         let (data, columns) = table(vec![(
             "payload",
             "VARCHAR",
-            Arc::new(StringArray::from(vec![too_long.as_str()])),
+            // Fail after streaming has already started writing rows.
+            Arc::new(StringArray::from(vec![
+                "first",
+                "second",
+                too_long.as_str(),
+            ])),
         )])?;
         for (format, name) in [
             (ExportFormat::Xls, "existing.xls"),
@@ -1375,7 +1413,7 @@ mod tests {
         let json = dir.path().join("retry.json");
         export(&data, &columns, &json, ExportFormat::Json)?;
         assert_eq!(
-            serde_json::from_slice::<Value>(&fs::read(json)?)?[0]["payload"].as_str(),
+            serde_json::from_slice::<Value>(&fs::read(json)?)?[2]["payload"].as_str(),
             Some(too_long.as_str())
         );
         Ok(())

@@ -379,7 +379,7 @@ impl Viewer {
         let Some(state) = &mut self.csv_import else {
             return;
         };
-        state.delimiter_focus.focus(window);
+        state.delimiter_focus.focus(window, cx);
         if state.delimiter_menu.take().is_none()
             && let Some(index) = csv_delimiters().position(|byte| byte == state.options.delimiter)
         {
@@ -414,7 +414,7 @@ impl Viewer {
         }
         match (key.key.as_str(), state.delimiter_menu) {
             ("tab", _) => {
-                state.sample_size.focus_handle(cx).focus(window);
+                state.sample_size.focus_handle(cx).focus(window, cx);
                 self.close_csv_delimiter_menu(cx);
             }
             ("space" | "down" | "up", None) => self.toggle_csv_delimiter_menu(window, cx),
@@ -546,9 +546,9 @@ impl Viewer {
                 {
                     let sample = state.sample_size.focus_handle(cx);
                     if state.delimiter_focus.is_focused(window) {
-                        sample.focus(window);
+                        sample.focus(window, cx);
                     } else {
-                        state.delimiter_focus.focus(window);
+                        state.delimiter_focus.focus(window, cx);
                     }
                     this.close_csv_delimiter_menu(cx);
                     cx.stop_propagation();
@@ -624,7 +624,7 @@ impl Viewer {
                         .size(px(0.))
                         .child(gpui::deferred(
                             gpui::anchored()
-                                .anchor(gpui::Corner::TopLeft)
+                                .anchor(gpui::Anchor::TopLeft)
                                 .offset(point(px(0.), px(4.)))
                                 .child(self.render_csv_delimiter_menu(state, c, cx)),
                         )),
@@ -674,7 +674,7 @@ impl Viewer {
         )
         .w_full()
         .h(px(controls::HEIGHT * 8.))
-        .track_scroll(state.delimiter_scroll.clone());
+        .track_scroll(&state.delimiter_scroll);
         controls::menu_surface("csv-delimiter-menu", c)
             .occlude()
             .w(px(180.))
@@ -1035,7 +1035,7 @@ impl Viewer {
                         controls::segment(id, c, selected == kind)
                             .child(label)
                             .on_click(cx.listener(move |this, _, window, cx| {
-                                this.focus.focus(window);
+                                this.focus.focus(window, cx);
                                 this.choose_csv_type(index, kind, cx);
                             }))
                     })),

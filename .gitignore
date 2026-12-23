@@ -1,6 +1,5 @@
 # Cargo builds, generated test data, and local dependency caches
 /target/
-/vendor/gpui/target/
 /.cargo-home/
 
 # Packaged macOS apps, archives, and disk images

@@ -382,7 +382,7 @@ impl Viewer {
                         this.profile_chart_category_limit.update(cx, |input, cx| {
                             input.set_text(&DEFAULT_CATEGORY_CHART_BARS.to_string(), cx)
                         });
-                        this.profile_chart_limit.focus_handle(cx).focus(window);
+                        this.profile_chart_limit.focus_handle(cx).focus(window, cx);
                     },
                     cx,
                 ),

@@ -129,22 +129,16 @@ fn same_text_layout(saved: Option<&CsvOptions>, current: Option<&CsvOptions>) ->
 }
 
 fn saved_field_type(field: &Field) -> Field {
-    field
+    let mut saved = field
         .clone()
-        .with_data_type(saved_data_type(field.data_type()))
-        .with_metadata(
-            field
-                .metadata()
-                .iter()
-                .filter(|(key, _)| {
-                    matches!(
-                        key.as_str(),
-                        "ARROW:extension:name" | "ARROW:extension:metadata"
-                    )
-                })
-                .map(|(key, value)| (key.clone(), value.clone()))
-                .collect(),
+        .with_data_type(saved_data_type(field.data_type()));
+    saved.metadata_mut().retain(|key, _| {
+        matches!(
+            key.as_str(),
+            "ARROW:extension:name" | "ARROW:extension:metadata"
         )
+    });
+    saved
 }
 
 fn saved_data_type(data_type: &DataType) -> DataType {

@@ -96,7 +96,7 @@ impl DatePicker {
                 InputEvent::Changed => cx.notify(),
                 InputEvent::Submit => this.apply_year(window, cx),
             });
-        input.focus_handle(cx).focus(window);
+        input.focus_handle(cx).focus(window, cx);
         self.year_editor = Some(YearEditor {
             input,
             _subscription: subscription,
@@ -112,14 +112,14 @@ impl DatePicker {
     fn apply_year(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(month) = self.edited_month(cx) {
             self.year_editor = None;
-            self.focus.focus(window);
+            self.focus.focus(window, cx);
             self.show_month(month, cx);
         }
     }
 
     fn dismiss(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.year_editor.take().is_some() {
-            self.focus.focus(window);
+            self.focus.focus(window, cx);
             cx.notify();
         } else {
             cx.emit(DatePickerEvent::Cancel);

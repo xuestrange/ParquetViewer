@@ -304,12 +304,15 @@ impl ParquetSource {
                             RowSelector::select(count),
                             RowSelector::skip(group_rows - skip - count),
                         ]);
-                        let (metadata, group) =
-                            parquet_page_index::for_range(&file, &p.reader, group, skip, count)
-                                .map_or_else(
-                                    || (p.reader.clone(), group),
-                                    |metadata| (metadata, 0),
-                                );
+                        let (metadata, group) = parquet_page_index::for_range(
+                            &file,
+                            &p.reader,
+                            &projection.mask,
+                            group,
+                            skip,
+                            count,
+                        )
+                        .map_or_else(|| (p.reader.clone(), group), |metadata| (metadata, 0));
                         let reader =
                             ParquetRecordBatchReaderBuilder::new_with_metadata(file, metadata)
                                 .with_row_groups(vec![group])
@@ -541,13 +544,12 @@ fn normalized_merge_input(left: &Field, right: &Field, kind: DataType) -> Field 
         // old Arrow unit hints are explanatory, not different value semantics.
         // Keep the first partition's note without rejecting a lossless merge.
         let key = "parquetviewer.interval.original_arrow_type";
-        let mut metadata = field.metadata().clone();
+        let metadata = field.metadata_mut();
         if let Some(note) = left.metadata().get(key) {
-            metadata.insert(key.into(), note.clone());
+            metadata.insert(key, note);
         } else {
             metadata.remove(key);
         }
-        field = field.with_metadata(metadata);
     }
     field
 }

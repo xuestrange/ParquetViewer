@@ -382,7 +382,7 @@ impl Viewer {
         self.selection = Some(((view_row, column), (view_row, column)));
         self.reveal_row(view_row);
         self.reveal_column(column, window);
-        self.focus.focus(window);
+        self.focus.focus(window, cx);
         cx.notify();
     }
 
@@ -625,7 +625,7 @@ impl Viewer {
                     .flex_shrink_0()
                     .border_1()
                     .border_color(rgb(c.border))
-                    .track_scroll(audit.key_scroll.clone()),
+                    .track_scroll(&audit.key_scroll),
                 )
             })
             .child(
@@ -823,7 +823,7 @@ impl Viewer {
                 )
                 .flex_1()
                 .min_h_0()
-                .track_scroll(audit.result_scroll.clone()),
+                .track_scroll(&audit.result_scroll),
             )
             .into_any_element()
     }

@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use std::sync::Weak;
 
 use gpui::{
-    App, Context, Corner, ElementId, Entity, EventEmitter, FocusHandle, Focusable, IntoElement,
+    Anchor, App, Context, ElementId, Entity, EventEmitter, FocusHandle, Focusable, IntoElement,
     KeyDownEvent, Render, ScrollHandle, ScrollStrategy, Subscription, UniformListScrollHandle,
     Window, anchored, deferred, div, prelude::*, px, rgb, uniform_list,
 };
@@ -285,18 +285,18 @@ impl FilterEditor {
             self.picker = None;
         }
         if let Some(focus) = &self.host_focus {
-            focus.focus(window);
+            focus.focus(window, cx);
         }
         cx.emit(FilterEditorEvent::Cancel);
     }
 
-    pub fn focus_first(&self, window: &mut Window, cx: &App) {
+    pub fn focus_first(&self, window: &mut Window, cx: &mut App) {
         if let Some(calendar) = &self.calendar {
-            calendar.picker.focus_handle(cx).focus(window);
+            calendar.picker.focus_handle(cx).focus(window, cx);
         } else if let Some(picker) = self.field_picker() {
-            picker.search.focus_handle(cx).focus(window);
+            picker.search.focus_handle(cx).focus(window, cx);
         } else if self.picker.is_some() {
-            self.focus.focus(window);
+            self.focus.focus(window, cx);
         } else if let Some((index, row)) = self
             .rows
             .iter()
@@ -304,9 +304,9 @@ impl FilterEditor {
             .find(|(_, row)| self.has_text_input(row))
         {
             self.rows_scroll.scroll_to_item(index);
-            row.value.focus_handle(cx).focus(window);
+            row.value.focus_handle(cx).focus(window, cx);
         } else {
-            self.focus.focus(window);
+            self.focus.focus(window, cx);
         }
     }
 
@@ -383,16 +383,16 @@ impl FilterEditor {
         cx.notify();
     }
 
-    fn focus_row(&self, id: usize, window: &mut Window, cx: &App) {
+    fn focus_row(&self, id: usize, window: &mut Window, cx: &mut App) {
         if let Some((index, row)) = self.rows.iter().enumerate().find(|(_, row)| row.id == id) {
             self.rows_scroll.scroll_to_item(index);
             if self.has_text_input(row) {
-                row.value.focus_handle(cx).focus(window);
+                row.value.focus_handle(cx).focus(window, cx);
             } else {
-                self.focus.focus(window);
+                self.focus.focus(window, cx);
             }
         } else {
-            self.focus.focus(window);
+            self.focus.focus(window, cx);
         }
     }
 
@@ -501,7 +501,7 @@ impl FilterEditor {
             this.calendar_focus = Some((id, upper));
             cx.notify();
         });
-        picker.focus_handle(cx).focus(window);
+        picker.focus_handle(cx).focus(window, cx);
         self.calendar = Some(CalendarEditor {
             row: id,
             upper,
@@ -584,7 +584,7 @@ impl FilterEditor {
             scroll,
             _subscription: subscription,
         }));
-        search.focus_handle(cx).focus(window);
+        search.focus_handle(cx).focus(window, cx);
         cx.notify();
     }
 
@@ -633,7 +633,7 @@ impl FilterEditor {
         self.calendar = None;
         self.calendar_focus = None;
         self.picker = Some(Picker::Operator(id));
-        self.focus.focus(window);
+        self.focus.focus(window, cx);
         cx.notify();
     }
 
@@ -976,7 +976,7 @@ impl FilterEditor {
                             }
                             this.rows.retain(|row| row.id != id);
                             this.error = None;
-                            this.focus.focus(window);
+                            this.focus.focus(window, cx);
                             cx.notify();
                         },
                         cx,
@@ -1161,9 +1161,9 @@ impl FilterEditor {
             .min(viewport.width - margin * 2.)
             .max(px(1.));
         let (corner, top) = if opens_above {
-            (Corner::BottomLeft, -gap)
+            (Anchor::BottomLeft, -gap)
         } else {
-            (Corner::TopLeft, px(28.) + gap)
+            (Anchor::TopLeft, px(28.) + gap)
         };
 
         let popup = controls::menu_surface("filter-field-popup", colors)
@@ -1180,7 +1180,7 @@ impl FilterEditor {
                         && this.field_picker().is_some_and(|picker| picker.row == id)
                     {
                         this.picker = None;
-                        this.focus.focus(window);
+                        this.focus.focus(window, cx);
                         cx.notify();
                     }
                 },
@@ -1276,7 +1276,7 @@ impl FilterEditor {
                     .w_full()
                     .flex_1()
                     .min_h_0()
-                    .track_scroll(picker.scroll.clone()),
+                    .track_scroll(&picker.scroll),
                 )
             });
 
@@ -1400,7 +1400,7 @@ impl Render for FilterEditor {
             } else {
                 row.value.focus_handle(cx)
             };
-            window.defer(cx, move |window, _| focus.focus(window));
+            window.defer(cx, move |window, cx| focus.focus(window, cx));
         }
         let c = Colors::new(self.dark);
         div()
@@ -1498,7 +1498,7 @@ impl Render for FilterEditor {
                         if let Some(index) = inputs[next].0 {
                             this.rows_scroll.scroll_to_item(index);
                         }
-                        inputs[next].1.focus(window);
+                        inputs[next].1.focus(window, cx);
                         cx.notify();
                         cx.stop_propagation();
                     }
@@ -1620,7 +1620,7 @@ impl Render for FilterEditor {
                             this.calendar_focus = None;
                             this.picker = None;
                             this.error = None;
-                            this.focus.focus(window);
+                            this.focus.focus(window, cx);
                             cx.notify();
                         },
                         cx,

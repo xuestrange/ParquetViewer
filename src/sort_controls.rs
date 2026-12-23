@@ -262,9 +262,9 @@ impl Viewer {
                                     sort.field_search
                                         .update(cx, |input, cx| input.set_text("", cx));
                                     let field = sort.field_search.focus_handle(cx);
-                                    window.defer(cx, move |window, _| field.focus(window));
+                                    window.defer(cx, move |window, cx| field.focus(window, cx));
                                 } else {
-                                    this.focus.focus(window);
+                                    this.focus.focus(window, cx);
                                 }
                                 cx.notify();
                             }
@@ -306,7 +306,7 @@ impl Viewer {
                                             });
                                             sort.choosing_field = false;
                                             this.error = None;
-                                            this.focus.focus(window);
+                                            this.focus.focus(window, cx);
                                             cx.notify();
                                         }
                                     }))

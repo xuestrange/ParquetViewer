@@ -223,9 +223,9 @@ impl PeekView {
     pub fn activate(&self, window: &mut Window, cx: &mut Context<Self>) {
         window.activate_window();
         if self.data.image_only && self.data.image.is_some() {
-            self.focus.focus(window);
+            self.focus.focus(window, cx);
         } else {
-            self.detail.focus_handle(cx).focus(window);
+            self.detail.focus_handle(cx).focus(window, cx);
         }
         cx.notify();
     }
@@ -408,7 +408,7 @@ impl PeekView {
         } else {
             self.nested_selection = Some((row, column));
         }
-        self.focus.focus(window);
+        self.focus.focus(window, cx);
         cx.notify();
     }
 
@@ -792,7 +792,7 @@ impl PeekView {
                                             .w(px(width))
                                             .flex_1()
                                             .min_h_0()
-                                            .track_scroll(level.scroll.clone()),
+                                            .track_scroll(&level.scroll),
                                         )
                                     }),
                             ),
@@ -1245,7 +1245,7 @@ impl Render for PeekView {
             }))
             .on_action(cx.listener(|this, _: &crate::app::SelectAll, window, cx| {
                 if !(this.data.image_only && this.data.image.is_some()) {
-                    this.detail.focus_handle(cx).focus(window);
+                    this.detail.focus_handle(cx).focus(window, cx);
                     window.dispatch_action(Box::new(text_input::SelectAll), cx);
                 }
                 cx.stop_propagation();

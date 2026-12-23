@@ -74,7 +74,7 @@ impl Viewer {
                     })
                     .on_click(cx.listener(|this, event: &gpui::ClickEvent, window, cx| {
                         if event.click_count() == 2 {
-                            this.focus.focus(window);
+                            this.focus.focus(window, cx);
                             this.open_dialog(OpenDialog::SingleFile, cx);
                         }
                     }))
@@ -175,7 +175,7 @@ impl Viewer {
                                     row.cursor_pointer()
                                         .hover(|row| row.bg(rgb(c.hover)))
                                         .on_click(cx.listener(move |this, _, window, cx| {
-                                            this.focus.focus(window);
+                                            this.focus.focus(window, cx);
                                             this.open_single_file(target.clone(), cx);
                                         }))
                                 })

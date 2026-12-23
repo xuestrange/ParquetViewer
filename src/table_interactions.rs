@@ -224,7 +224,7 @@ impl Viewer {
         self.selection_menu = None;
         self.axis_menu = None;
         self.selecting = true;
-        self.focus.focus(window);
+        self.focus.focus(window, cx);
         cx.notify();
     }
 
@@ -301,7 +301,7 @@ impl Viewer {
             position: window.mouse_position(),
             axis,
         });
-        self.focus.focus(window);
+        self.focus.focus(window, cx);
         cx.notify();
     }
 

@@ -11,11 +11,11 @@ use std::{
 
 use crate::controls::{self, ButtonStyle};
 use gpui::{
-    App, Application, Bounds, ClipboardItem, Context, Entity, ExternalPaths, FocusHandle,
-    Focusable, Image, ImageFormat, KeyBinding, ListAlignment, ListState, Menu, MenuItem,
-    MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, PathPromptOptions, Pixels,
-    ScrollHandle, SharedString, Subscription, TextRun, Window, WindowBounds, WindowOptions,
-    actions, canvas, div, img, list, point, prelude::*, px, rgb, rgba, size,
+    App, Bounds, ClipboardItem, Context, Entity, ExternalPaths, FocusHandle, Focusable, Image,
+    ImageFormat, KeyBinding, ListAlignment, Menu, MenuItem, MouseButton, MouseDownEvent,
+    MouseMoveEvent, MouseUpEvent, PathPromptOptions, Pixels, ScrollHandle, SharedString,
+    Subscription, TextRun, Window, WindowBounds, WindowOptions, actions, canvas, div, img, point,
+    prelude::*, px, rgb, rgba, size,
 };
 use serde::{Deserialize, Serialize};
 
@@ -35,6 +35,7 @@ use crate::{
     icons::{self, Icon},
     peek::{PeekData, PeekEvent, PeekKey, PeekView},
     source_loader::SourceStamps,
+    table_list::{ListState, list},
     table_state::TableState,
     text_input::{self, InputEvent, TextInput},
     theme::{self, Colors, ThemeMode},
@@ -223,6 +224,7 @@ impl gpui::Global for SharedPreferences {}
 #[derive(Default)]
 struct MainWindowRegistry {
     next_color_index: u64,
+    opening: usize,
     last_active: Option<gpui::WindowHandle<Viewer>>,
     process_memory_bytes: Option<u64>,
 }
@@ -1739,7 +1741,7 @@ impl Viewer {
             }
             self.panel = None;
         }
-        self.focus.focus(window);
+        self.focus.focus(window, cx);
         cx.notify();
     }
     fn input_focused(&self, window: &Window, cx: &App) -> bool {
@@ -1898,7 +1900,7 @@ impl Viewer {
             }
         }
         self.selecting = false;
-        self.focus.focus(window);
+        self.focus.focus(window, cx);
         self.selection_menu = Some(window.mouse_position());
         cx.notify();
     }
@@ -2185,7 +2187,7 @@ impl Viewer {
                             .tooltip(icons::tooltip(t("Close"), self.preferences.dark))
                             .on_click(cx.listener(|this, _, window, cx| {
                                 this.close_preview(cx);
-                                this.focus.focus(window);
+                                this.focus.focus(window, cx);
                             })),
                     ),
             )
@@ -2433,7 +2435,7 @@ impl Viewer {
                         return;
                     }
                     this.close_preview(cx);
-                    this.focus.focus(window);
+                    this.focus.focus(window, cx);
                     cx.notify();
                 });
             });
@@ -2559,7 +2561,7 @@ impl Viewer {
                 MouseButton::Left,
                 cx.listener(move |this, event: &MouseDownEvent, window, cx| {
                     cx.stop_propagation();
-                    this.focus.focus(window);
+                    this.focus.focus(window, cx);
                     if let (Some(vr), Some(vc)) = (this.view_row(row), this.view_column(col)) {
                         this.selection = Some(((vr, vc), (vr, vc)));
                         this.selection_kind = SelectionKind::Cells;
@@ -2641,7 +2643,7 @@ impl Viewer {
                                                     return;
                                                 }
                                                 cx.stop_propagation();
-                                                this.focus.focus(window);
+                                                this.focus.focus(window, cx);
                                                 if let (Some(vr), Some(vc)) =
                                                     (this.view_row(row), this.view_column(col))
                                                 {
@@ -3144,7 +3146,7 @@ impl Viewer {
         controls::button(id, c, style, enabled)
             .when(enabled, |el| {
                 el.on_click(cx.listener(move |this, _, window, cx| {
-                    this.focus.focus(window);
+                    this.focus.focus(window, cx);
                     handler(this, window, cx)
                 }))
             })
@@ -3289,7 +3291,7 @@ impl Viewer {
             visible
         };
         handle.set_offset(point(
-            -px(next.min(f32::from(handle.max_offset().width))),
+            -px(next.min(f32::from(handle.max_offset().x))),
             offset.y,
         ));
     }
@@ -3728,7 +3730,7 @@ impl Viewer {
                             } else {
                                 this.offset.focus_handle(cx)
                             };
-                            target.focus(window);
+                            target.focus(window, cx);
                             cx.stop_propagation();
                         }
                     }))
@@ -4148,7 +4150,7 @@ impl Render for Viewer {
                 None if self.fields_sidebar_open => self.field_search.focus_handle(cx),
                 _ => self.focus.clone(),
             };
-            window.defer(cx, move |window, _| target.focus(window));
+            window.defer(cx, move |window, cx| target.focus(window, cx));
         }
         let c = Colors::new(self.preferences.dark);
         window.set_window_title(&format!(
@@ -4228,7 +4230,7 @@ impl Render for Viewer {
                 if !this.filter_sidebar_open {
                     this.toggle_filter_sidebar(window, cx);
                 } else if let Some(editor) = &this.filter_editor {
-                    editor.read(cx).focus_first(window, cx);
+                    editor.update(cx, |editor, cx| editor.focus_first(window, cx));
                 }
             }))
             .on_action(cx.listener(|this, _: &Dismiss, window, cx| {
@@ -4248,14 +4250,14 @@ impl Render for Viewer {
                     this.dismiss_fields_sidebar(window, cx);
                 } else if this.preview.is_some() || this.preview_pending.is_some() {
                     this.close_preview(cx);
-                    this.focus.focus(window);
+                    this.focus.focus(window, cx);
                 } else if this.statistics_tab.is_some() {
                     this.close_statistics_sidebar(cx);
-                    this.focus.focus(window);
+                    this.focus.focus(window, cx);
                 } else if this.error.take().is_some() {
                 } else if this.filter_sidebar_open {
                     this.filter_sidebar_open = false;
-                    this.focus.focus(window);
+                    this.focus.focus(window, cx);
                 } else {
                     this.clear_filter(cx);
                 }
@@ -4655,62 +4657,77 @@ fn route_external_paths(paths: Vec<PathBuf>, cx: &mut App) {
             window.activate_window();
             this.open(paths, cx);
         });
-    } else if let Err(error) = open_main_window(paths, cx) {
-        log::error!("Could not open a dataset window: {error:#}");
+    } else {
+        open_main_window(paths, cx);
     }
 }
 
-fn open_main_window(
-    paths: Vec<PathBuf>,
-    cx: &mut App,
-) -> anyhow::Result<gpui::WindowHandle<Viewer>> {
+fn open_main_window(paths: Vec<PathBuf>, cx: &mut App) {
     let color_index = {
         let registry = cx.global_mut::<MainWindowRegistry>();
+        registry.opening += 1;
         let index = registry.next_color_index;
         registry.next_color_index = index.saturating_add(1);
         index
     };
     let bounds = Bounds::centered(None, size(px(1280.), px(800.)), cx);
-    let handle = cx.open_window(
+    let opening = cx.open_window(
         WindowOptions {
             window_bounds: Some(WindowBounds::Windowed(bounds)),
             window_min_size: Some(size(px(1000.), px(500.))),
             titlebar: Some(window_chrome::options(Some("Parquet Viewer".into()))),
+            app_owns_titlebar_drag: true,
             ..Default::default()
         },
-        |_, cx| cx.new(|cx| Viewer::new(color_index, cx)),
-    )?;
-    handle.update(cx, |this, window, cx| {
-        this.main_window = Some(handle);
-        this.observe_system_theme(window, cx);
-        this.window_active = window.is_window_active();
-        this.resources.set_active(this.window_active);
-        let subscription = cx.observe_window_activation(window, |this, window, cx| {
-            this.window_active = window.is_window_active();
-            this.resources.set_active(this.window_active);
-            this.display_cache
-                .borrow_mut()
-                .trim(this.resources.cache_limit_bytes());
-            if window.is_window_active() {
+        move |window, cx| {
+            // Set up the viewer before GPUI draws the first frame. Finder
+            // events can arrive while another window is still opening.
+            let view = cx.new(|cx| Viewer::new(color_index, cx));
+            view.update(cx, |this, cx| {
+                this.main_window = window.window_handle().downcast::<Viewer>();
                 cx.global_mut::<MainWindowRegistry>().last_active = this.main_window;
-            }
-        });
-        this._subscriptions.push(subscription);
-        this.focus.focus(window);
-        if !paths.is_empty() {
-            this.open(paths, cx);
+                this.observe_system_theme(window, cx);
+                this.window_active = window.is_window_active();
+                this.resources.set_active(this.window_active);
+                let subscription = cx.observe_window_activation(window, |this, window, cx| {
+                    this.window_active = window.is_window_active();
+                    this.resources.set_active(this.window_active);
+                    this.display_cache
+                        .borrow_mut()
+                        .trim(this.resources.cache_limit_bytes());
+                    if window.is_window_active() {
+                        cx.global_mut::<MainWindowRegistry>().last_active = this.main_window;
+                    }
+                });
+                this._subscriptions.push(subscription);
+                this.focus.focus(window, cx);
+                if !paths.is_empty() {
+                    this.open(paths, cx);
+                }
+            });
+            view
+        },
+    );
+    cx.spawn(async move |cx| {
+        if let Err(error) = opening.await {
+            log::error!("Could not open a dataset window: {error:#}");
         }
-    })?;
-    cx.global_mut::<MainWindowRegistry>().last_active = Some(handle);
-    Ok(handle)
+        cx.update(|cx| {
+            cx.global_mut::<MainWindowRegistry>().opening -= 1;
+            quit_if_no_windows(cx);
+        });
+    })
+    .detach();
+}
+
+fn quit_if_no_windows(cx: &mut App) {
+    if cx.global::<MainWindowRegistry>().opening == 0 && cx.windows().is_empty() {
+        cx.quit();
+    }
 }
 
 fn request_new_window(cx: &mut App) {
-    cx.defer(|cx| {
-        if let Err(error) = open_main_window(Vec::new(), cx) {
-            log::error!("Could not create a dataset window: {error:#}");
-        }
-    });
+    open_main_window(Vec::new(), cx);
 }
 
 fn start_process_memory_display(cx: &mut App) {
@@ -4720,22 +4737,17 @@ fn start_process_memory_display(cx: &mut App) {
                 .background_executor()
                 .spawn(async { crate::process_memory::sample() })
                 .await;
-            if cx
-                .update(|cx| {
-                    if cx.global::<MainWindowRegistry>().process_memory_bytes == sampled {
-                        return;
-                    }
-                    cx.global_mut::<MainWindowRegistry>().process_memory_bytes = sampled;
-                    for window in main_windows(cx) {
-                        let _ = window.update(cx, |_, _, cx| {
-                            cx.notify();
-                        });
-                    }
-                })
-                .is_err()
-            {
-                break;
-            }
+            cx.update(|cx| {
+                if cx.global::<MainWindowRegistry>().process_memory_bytes == sampled {
+                    return;
+                }
+                cx.global_mut::<MainWindowRegistry>().process_memory_bytes = sampled;
+                for window in main_windows(cx) {
+                    let _ = window.update(cx, |_, _, cx| {
+                        cx.notify();
+                    });
+                }
+            });
             cx.background_executor().timer(Duration::from_secs(2)).await;
         }
     })
@@ -4787,7 +4799,7 @@ pub fn run() {
         .collect();
     let mut preferences = Preferences::load();
     i18n::set_language(preferences.language);
-    let app = Application::new();
+    let app = gpui::application();
     let open_queue: Arc<Mutex<Vec<Vec<PathBuf>>>> = Arc::new(Mutex::new(Vec::new()));
     let queue = open_queue.clone();
     app.on_open_urls(move |urls| {
@@ -4809,6 +4821,7 @@ pub fn run() {
             .resolve(theme::system_appearance(cx.window_appearance()));
         cx.set_global(SharedPreferences(preferences));
         cx.set_global(MainWindowRegistry::default());
+        gpui::init(cx);
         text_input::init(cx);
         cx.bind_keys([
             KeyBinding::new("cmd-o", OpenFile, None),
@@ -4846,17 +4859,8 @@ pub fn run() {
         cx.on_action(|_: &NextWindow, cx| cycle_window(false, cx));
         cx.on_action(|_: &PreviousWindow, cx| cycle_window(true, cx));
         install_menus(cx);
-        cx.on_window_closed(|cx| {
-            if cx.windows().is_empty() {
-                cx.quit();
-            }
-        })
-        .detach();
-        if let Err(error) = open_main_window(initial, cx) {
-            log::error!("Could not open the initial dataset window: {error:#}");
-            cx.quit();
-            return;
-        }
+        cx.on_window_closed(|cx, _| quit_if_no_windows(cx)).detach();
+        open_main_window(initial, cx);
         start_process_memory_display(cx);
         cx.spawn(async move |cx| {
             loop {
@@ -4864,16 +4868,12 @@ pub fn run() {
                     .timer(Duration::from_millis(250))
                     .await;
                 let batches: Vec<_> = open_queue.lock().unwrap().drain(..).collect();
-                if !batches.is_empty()
-                    && cx
-                        .update(|cx| {
-                            for paths in batches {
-                                route_external_paths(paths, cx);
-                            }
-                        })
-                        .is_err()
-                {
-                    break;
+                if !batches.is_empty() {
+                    cx.update(|cx| {
+                        for paths in batches {
+                            route_external_paths(paths, cx);
+                        }
+                    });
                 }
             }
         })
@@ -4885,6 +4885,7 @@ pub fn run() {
 fn install_menus(cx: &mut App) {
     cx.set_menus(vec![
         Menu {
+            disabled: false,
             name: t("Parquet Viewer").into(),
             items: vec![
                 MenuItem::action(t("About Parquet Viewer"), About),
@@ -4893,6 +4894,7 @@ fn install_menus(cx: &mut App) {
             ],
         },
         Menu {
+            disabled: false,
             name: t("Window").into(),
             items: vec![
                 MenuItem::action(t("Main Window"), MainWindow),
@@ -4902,10 +4904,12 @@ fn install_menus(cx: &mut App) {
             ],
         },
         Menu {
+            disabled: false,
             name: t("Help").into(),
             items: vec![MenuItem::action(t("Table & Filter Help"), Help)],
         },
         Menu {
+            disabled: false,
             name: t("Language").into(),
             items: vec![
                 MenuItem::action("English", English),
@@ -5162,7 +5166,8 @@ mod variable_row_tests {
         column_width_sample_rows,
     };
     use crate::formatting::FloatDisplay;
-    use gpui::{ListAlignment, ListOffset, ListState, px};
+    use crate::table_list::ListState;
+    use gpui::{ListAlignment, ListOffset, px};
     use std::collections::HashMap;
 
     #[test]

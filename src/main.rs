@@ -31,6 +31,7 @@ mod resource_budget;
 mod selection;
 mod source_guard;
 mod source_loader;
+mod table_list;
 mod table_state;
 #[cfg(test)]
 mod test_support;

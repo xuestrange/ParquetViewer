@@ -43,7 +43,7 @@ impl Viewer {
         let search = self.field_search.focus_handle(cx);
         // Wait for the newly mounted search control, including when the range
         // dialog has just been dismissed and focus is being reassigned.
-        window.defer(cx, move |window, _| search.focus(window));
+        window.defer(cx, move |window, cx| search.focus(window, cx));
         cx.notify();
     }
 
@@ -57,7 +57,7 @@ impl Viewer {
         if std::mem::take(&mut self.selecting_initial_fields) {
             self.panel = Some(Panel::Range);
         }
-        self.focus.focus(window);
+        self.focus.focus(window, cx);
         cx.notify();
     }
 
@@ -285,7 +285,7 @@ impl Viewer {
                             .border_color(rgb(colors.border))
                             .rounded(px(5.))
                             .bg(rgb(colors.surface))
-                            .track_scroll(self.field_scroll.clone()),
+                            .track_scroll(&self.field_scroll),
                         )
                     }),
             )

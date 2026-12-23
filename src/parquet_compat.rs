@@ -1,6 +1,6 @@
 //! Lossless bridge for Parquet's legacy 12-byte INTERVAL representation.
 //!
-//! Arrow 58 selects either YearMonth or DayTime and drops the other components.
+//! Arrow's YearMonth and DayTime decoders each drop the other components.
 //! Preserve the physical bytes instead. Only logical schema metadata changes;
 //! the Parquet decoder still performs projection, row selection and decoding.
 use anyhow::{Result, ensure};
@@ -44,12 +44,11 @@ pub fn field_label(field: &Field) -> Option<&'static str> {
     is_interval_field(field).then_some("INTERVAL")
 }
 fn marked_field(mut field: Field, original: &DataType) -> Field {
-    let mut metadata = field.metadata().clone();
-    metadata.insert(LOGICAL_KEY.into(), INTERVAL_VALUE.into());
-    metadata
-        .entry(ORIGINAL_STORAGE_KEY.into())
-        .or_insert_with(|| format!("{original:?}"));
-    field = field.with_metadata(metadata);
+    let metadata = field.metadata_mut();
+    metadata.insert(LOGICAL_KEY, INTERVAL_VALUE);
+    if !metadata.contains_key(ORIGINAL_STORAGE_KEY) {
+        metadata.insert(ORIGINAL_STORAGE_KEY, format!("{original:?}"));
+    }
     field
 }
 fn fields_of(kind: &DataType) -> Vec<FieldRef> {

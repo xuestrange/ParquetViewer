@@ -38,7 +38,7 @@ xattr -dr com.apple.quarantine /Applications/Parquet\ Viewer.app
 
 ## Build from source
 
-The app uses Rust and GPUI for the interface and Apache Arrow and DataFusion for data processing. Building requires macOS, Rust 1.88 or later, and Xcode Command Line Tools. Run these commands from the project root.
+The app uses [GPUI Kit](https://github.com/longbridge/gpui-kit) and GPUI for the interface and Apache Arrow and DataFusion for data processing. Building requires macOS, Rust 1.100 or later, and Xcode Command Line Tools. With rustup, [rust-toolchain.toml](rust-toolchain.toml) selects the same compiler as the release workflow. Run these commands from the project root.
 
 | Task | Command |
 | --- | --- |

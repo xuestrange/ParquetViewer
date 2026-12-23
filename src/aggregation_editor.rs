@@ -6,7 +6,7 @@ use std::{ops::Range, sync::Arc};
 
 use anyhow::{Result, ensure};
 use gpui::{
-    App, Context, Corner, ElementId, Entity, EntityId, EventEmitter, FocusHandle, Focusable,
+    Anchor, App, Context, ElementId, Entity, EntityId, EventEmitter, FocusHandle, Focusable,
     IntoElement, KeyDownEvent, MouseButton, Render, ScrollHandle, Subscription,
     UniformListScrollHandle, Window, anchored, deferred, div, point, prelude::*, px, rgb,
     uniform_list,
@@ -566,16 +566,16 @@ impl AggregationEditor {
         if picker.is_field() {
             self.search.update(cx, |input, cx| input.set_text("", cx));
             self.refresh_matches(cx);
-            self.search.focus_handle(cx).focus(window);
+            self.search.focus_handle(cx).focus(window, cx);
         } else {
-            self.focus.focus(window);
+            self.focus.focus(window, cx);
         }
         cx.notify();
     }
 
     fn close_picker(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.picker = None;
-        self.focus.focus(window);
+        self.focus.focus(window, cx);
         cx.notify();
     }
 
@@ -586,7 +586,7 @@ impl AggregationEditor {
             cx.emit(AggregationEvent::Cancel);
         } else {
             if let Some(host) = &self.host_focus {
-                host.focus(window);
+                host.focus(window, cx);
             }
             cx.emit(AggregationEvent::Close);
         }
@@ -631,7 +631,7 @@ impl AggregationEditor {
                         });
                         self.next_id += 1;
                     }
-                    self.search.focus_handle(cx).focus(window);
+                    self.search.focus_handle(cx).focus(window, cx);
                 }
             }
             Picker::GroupField(id) => {
@@ -1117,7 +1117,7 @@ impl AggregationEditor {
             .size(px(0.))
             .child(deferred(
                 anchored()
-                    .anchor(Corner::TopLeft)
+                    .anchor(Anchor::TopLeft)
                     .offset(point(px(0.), px(4.)))
                     .child(self.render_picker(picker, cx)),
             ))
@@ -1240,7 +1240,7 @@ impl AggregationEditor {
                     .flex_shrink_0()
                     .border_t_1()
                     .border_color(rgb(c.border))
-                    .track_scroll(self.picker_scroll.clone()),
+                    .track_scroll(&self.picker_scroll),
                 )
             })
             .into_any_element()
@@ -1389,7 +1389,7 @@ impl AggregationEditor {
 
     fn scroll_columns(&mut self, right: bool, cx: &mut Context<Self>) {
         let old = self.horizontal.offset();
-        let maximum = f32::from(self.horizontal.max_offset().width);
+        let maximum = f32::from(self.horizontal.max_offset().x);
         let x =
             (f32::from(old.x) + if right { -CELL_WIDTH } else { CELL_WIDTH }).clamp(-maximum, 0.);
         self.horizontal.set_offset(point(px(x), old.y));
@@ -1551,7 +1551,7 @@ impl AggregationEditor {
                     .border_1()
                     .border_color(rgb(c.border))
                     .bg(rgb(c.surface))
-                    .on_scroll_wheel(cx.listener(|_, _, _, cx| cx.notify()))
+                    .on_scroll(cx.listener(|_, _, _, cx| cx.notify()))
                     .child(
                         div()
                             .w(px(width))
@@ -1627,7 +1627,7 @@ impl AggregationEditor {
                                     .w(px(width))
                                     .flex_1()
                                     .min_h_0()
-                                    .track_scroll(self.result_scroll.clone()),
+                                    .track_scroll(&self.result_scroll),
                                 )
                             })
                             .when(rows == 0, |el| {

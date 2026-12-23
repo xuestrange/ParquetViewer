@@ -112,7 +112,7 @@ impl Viewer {
             .tooltip(icons::tooltip(t(hint), self.preferences.dark))
             .when(enabled, |button| {
                 button.on_click(cx.listener(move |this, _, window, cx| {
-                    this.focus.focus(window);
+                    this.focus.focus(window, cx);
                     if id != "settings" {
                         this.settings_menu = None;
                     }

@@ -634,7 +634,7 @@ impl Viewer {
             .w_full()
             .when(pinned, |el| el.h(px(height)).flex_shrink_0())
             .when(!pinned, |el| el.flex_1())
-            .on_scroll_wheel(cx.listener(move |_, _, _, cx| {
+            .on_scroll(cx.listener(move |_, _, _, cx| {
                 rows.sync_from(number);
                 cx.notify();
             }))
@@ -704,7 +704,7 @@ impl Viewer {
                         .cursor_pointer()
                         .child("#")
                         .on_click(cx.listener(|this, _, window, cx| {
-                            this.focus.focus(window);
+                            this.focus.focus(window, cx);
                             this.select_all(cx);
                         })),
                 )
@@ -1055,7 +1055,7 @@ impl Viewer {
                     .on_mouse_down(
                         MouseButton::Left,
                         cx.listener(move |this, event: &MouseDownEvent, window, cx| {
-                            this.focus.focus(window);
+                            this.focus.focus(window, cx);
                             this.selection_kind = SelectionKind::Cells;
                             let anchor = if event.modifiers.shift {
                                 this.selection.map(|(a, _)| a).unwrap_or((row, col))

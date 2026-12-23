@@ -942,11 +942,9 @@ impl ArrowTable {
                 (range.end <= batch_end).then(|| batch.slice(first - batch_start, range.len()))
             );
         };
-        // Arrow 58's List take reserves child capacity from the retained child
-        // length divided by the sliced parent length. A small parent slice can
-        // therefore allocate as if it selected the whole original child array.
-        // Restrict this optional path to flat values with bounded take buffers;
-        // encoded/container types keep the established interleave path.
+        // Arrow's List take estimates capacity from the visible rows' average
+        // child length. A long unselected list can inflate that estimate for
+        // many short matches. Keep sparse containers on the interleave path.
         let bounded_take = batch.columns().iter().all(|array| {
             let kind = array.data_type();
             kind.is_primitive()
@@ -3016,23 +3014,17 @@ mod tests {
         use arrow::datatypes::{Field, Schema};
         let hidden = Arc::new(BinaryArray::from(vec![Some(&vec![7u8; 262_144][..]); 3]));
         let hidden_observer = Arc::downgrade(&hidden);
-        let span = Field::new("span", DataType::FixedSizeBinary(12), true).with_metadata(
-            [(
-                "parquetviewer.logical_type".into(),
-                "INTERVAL_MONTH_DAY_MILLISECOND_LE".into(),
-            )]
-            .into_iter()
-            .collect(),
-        );
+        let span = Field::new("span", DataType::FixedSizeBinary(12), true).with_metadata([(
+            "parquetviewer.logical_type",
+            "INTERVAL_MONTH_DAY_MILLISECOND_LE",
+        )]);
         let schema = Arc::new(Schema::new_with_metadata(
             vec![
                 Field::new("id", DataType::Int64, false),
                 Field::new("hidden", DataType::Binary, true),
                 span.clone(),
             ],
-            [("fixture".into(), "metadata".into())]
-                .into_iter()
-                .collect(),
+            [("fixture", "metadata")],
         ));
         let intervals = Arc::new(FixedSizeBinaryArray::try_from_sparse_iter_with_size(
             [
@@ -3116,12 +3108,7 @@ mod tests {
         let id_buffer = id.to_data().buffers()[0].data_ptr();
         let left_schema = Arc::new(Schema::new_with_metadata(
             vec![Field::new("id", DataType::Int64, false)],
-            [
-                ("shared".into(), "same".into()),
-                ("left".into(), "one".into()),
-            ]
-            .into_iter()
-            .collect(),
+            [("shared", "same"), ("left", "one")],
         ));
         let left_batch = RecordBatch::try_new(left_schema.clone(), vec![id])?;
         let mut left = ArrowTable::new(
@@ -3135,22 +3122,13 @@ mod tests {
         .with_source_row_start(101);
         left.retain_memory(client.try_reserve_cache(quota / 2).unwrap());
         left.retain_memory(client.reserve_display(left.memory_size())?);
-        let json_field = Field::new("document", DataType::Utf8, true).with_metadata(
-            [
-                ("ARROW:extension:name".into(), "arrow.json".into()),
-                ("ARROW:extension:metadata".into(), String::new()),
-            ]
-            .into_iter()
-            .collect(),
-        );
+        let json_field = Field::new("document", DataType::Utf8, true).with_metadata([
+            ("ARROW:extension:name", "arrow.json"),
+            ("ARROW:extension:metadata", ""),
+        ]);
         let right_schema = Arc::new(Schema::new_with_metadata(
             vec![json_field.clone()],
-            [
-                ("shared".into(), "same".into()),
-                ("right".into(), "two".into()),
-            ]
-            .into_iter()
-            .collect(),
+            [("shared", "same"), ("right", "two")],
         ));
         let right_batch = RecordBatch::try_new(
             right_schema.clone(),
@@ -3288,7 +3266,7 @@ mod tests {
                 Vec::new(),
                 Arc::new(Schema::new_with_metadata(
                     vec![Field::new(name, DataType::Int64, true)],
-                    [("same".into(), metadata.into())].into_iter().collect(),
+                    [("same", metadata)],
                 )),
             )
             .map(|table| table.with_source_row_start(55))

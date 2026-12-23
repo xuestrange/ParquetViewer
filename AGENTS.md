@@ -13,7 +13,7 @@ Parquet Viewer is in maintenance. Record every completed bug fix, feature additi
 
 ## Development commands
 
-Run commands from the repository root on macOS with Xcode Command Line Tools and Rust 1.88 or later. Use the checked-in Cargo lockfile.
+Run commands from the repository root on macOS with Xcode Command Line Tools and Rust 1.100 or later. Use the checked-in Cargo lockfile.
 
 | Task | Command |
 | --- | --- |
@@ -29,7 +29,7 @@ Run commands from the repository root on macOS with Xcode Command Line Tools and
 
 - **Window and table behavior.** Start in [app.rs](src/app.rs) for actions, shortcuts, and window state. Use [table_view.rs](src/table_view.rs) for rendering and [table_interactions.rs](src/table_interactions.rs) for row and column actions.
 - **Data processing.** [source_loader.rs](src/source_loader.rs) reads Parquet and [csv_source.rs](src/csv_source.rs) reads delimited text. [engine.rs](src/engine.rs) coordinates queries over the typed snapshots in [columnar.rs](src/columnar.rs).
-- **Look and feel.** Reuse the controls in [controls.rs](src/controls.rs) and the colors in [theme.rs](src/theme.rs). If a change reaches the vendored GPUI crate, check the [local patch notes](vendor/gpui/PATCHES.md).
+- **Look and feel.** Reuse the controls in [controls.rs](src/controls.rs) and the colors in [theme.rs](src/theme.rs). The [table list](src/table_list.rs) keeps fixed-height scrolling independent of the row count and delegates wrapped rows to GPUI.
 
 ## Data and language conventions
 

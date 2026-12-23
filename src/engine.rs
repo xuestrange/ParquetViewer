@@ -2245,14 +2245,10 @@ mod tests {
             }
         }
         let span = Arc::new(builder.finish()) as ArrayRef;
-        let interval = Field::new("span", DataType::FixedSizeBinary(12), true).with_metadata(
-            [(
-                "parquetviewer.logical_type".into(),
-                "INTERVAL_MONTH_DAY_MILLISECOND_LE".into(),
-            )]
-            .into_iter()
-            .collect(),
-        );
+        let interval = Field::new("span", DataType::FixedSizeBinary(12), true).with_metadata([(
+            "parquetviewer.logical_type",
+            "INTERVAL_MONTH_DAY_MILLISECOND_LE",
+        )]);
         let validity = NullBuffer::from(values.iter().map(Option::is_some).collect::<Vec<_>>());
         let record = Arc::new(StructArray::try_new(
             vec![Arc::new(interval.clone())].into(),

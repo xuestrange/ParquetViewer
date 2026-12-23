@@ -15,7 +15,7 @@ use datafusion::{
         PhysicalExpr,
         utils::{collect_columns, reassign_expr_columns},
     },
-    physical_optimizer::pruning::{PruningPredicate, PruningStatistics},
+    physical_optimizer::pruning::{PruningPredicateBuilder, PruningStatistics},
 };
 use parquet::{
     arrow::arrow_reader::statistics::StatisticsConverter, basic::Type as PhysicalType,
@@ -195,9 +195,9 @@ impl ParquetSource {
             );
         }
 
-        let pruning = PruningPredicate::try_new(predicate, self.schema.clone())
-            .ok()
-            .filter(|predicate| !predicate.always_true());
+        let pruning = PruningPredicateBuilder::new()
+            .with_file_schema(self.schema.clone())
+            .build(predicate);
         let mut jobs = Vec::new();
         let mut projections = Vec::with_capacity(self.partitions.len());
         let mut skipped = 0usize;
@@ -405,6 +405,7 @@ impl Decoder<'_> {
                     parquet_page_index::for_range(
                         &file,
                         &partition.reader,
+                        &projection.output.mask,
                         job.group,
                         skip,
                         selected,
@@ -733,6 +734,64 @@ mod tests {
         let merged = actual.merge_columns(&ids)?;
         assert_eq!(merged.source_row_number(2), Some(20));
         assert_eq!(merged.cell(2, 2).text, "19");
+        Ok(())
+    }
+
+    #[test]
+    fn deep_reads_only_load_offset_indexes_for_projected_leaves() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let path = dir.path().join("projected-indexes.parquet");
+        let start = 65_537;
+        let rows = 70_000;
+        let ids = Int64Array::from_iter_values(0..rows);
+        let values = Int64Array::from_iter((0..rows).map(|i| (i != start + 1).then_some(-i)));
+        let batch = RecordBatch::try_from_iter([
+            ("id", Arc::new(ids) as ArrayRef),
+            ("value", Arc::new(values) as ArrayRef),
+        ])?;
+        let props = WriterProperties::builder()
+            .set_data_page_row_count_limit(1_024)
+            .build();
+        let mut writer = ArrowWriter::try_new(File::create(&path)?, batch.schema(), Some(props))?;
+        writer.write(&batch)?;
+        writer.close()?;
+
+        let cancel = AtomicBool::new(false);
+        let resources = Client::new();
+        let source = ParquetSource::open(std::slice::from_ref(&path), &cancel)?;
+        let partition = &source.partitions[0];
+        let projection = PartitionProjection::new(partition, &[1]);
+        let metadata = parquet_page_index::for_range(
+            &File::open(&path)?,
+            &partition.reader,
+            &projection.mask,
+            0,
+            start as usize,
+            3,
+        )
+        .expect("the projected column has an offset index");
+        let index = metadata.metadata().page_index_for_row_group(0);
+        assert!(index.offset_index(0).is_none());
+        assert!(index.page_locations(1).unwrap().len() > 1);
+
+        let fields = ["value".into()];
+        let range = source.load_window(&fields, start as usize, 3, &resources, &cancel, |_| {})?;
+        let filtered = source.load_filtered(
+            &fields,
+            plan(&source, "id BETWEEN 65537 AND 65539")?,
+            &resources,
+            &cancel,
+            |_| {},
+        )?;
+        let expected = batch.slice(start as usize, 3).project(&[1])?;
+        for table in [range, filtered] {
+            assert_eq!(table.source_row_number(0), Some(start as usize + 1));
+            assert_eq!(table.source_row_number(2), Some(start as usize + 3));
+            assert_eq!(
+                arrow::compute::concat_batches(&table.schema(), table.raw_batches())?,
+                expected
+            );
+        }
         Ok(())
     }
 

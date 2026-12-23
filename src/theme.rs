@@ -27,7 +27,7 @@ impl ThemeMode {
     }
 }
 
-/// GPUI 0.2.2 recognizes only four exact AppKit appearance names. Ask AppKit
+/// GPUI recognizes only four exact AppKit appearance names. Ask AppKit
 /// for its closest supported appearance so accessibility high-contrast variants
 /// still resolve to the correct base light/dark mode. This reads system state;
 /// it does not assign NSApplication.appearance or change macOS preferences.

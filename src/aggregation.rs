@@ -395,7 +395,7 @@ fn unique_label(label: String, used: &mut HashSet<String>) -> String {
     unreachable!()
 }
 
-/// DF 54's ordinary integer/Decimal SUM accumulators use wrapping addition.
+/// DataFusion's ordinary integer/Decimal SUM accumulators use wrapping addition.
 /// Widen exact values before accumulation and prove the widest possible sum of
 /// this snapshot fits, using schema precision and row count only. This avoids
 /// scanning all values in Rust or silently wrapping i64/u64/Decimal sums.
@@ -881,7 +881,7 @@ mod tests {
                 if expected.is_nan() {
                     assert!(values.is_null(0));
                 } else {
-                    // DF 54.1's exact rank selection uses an interpolation
+                    // DataFusion's exact rank selection uses an interpolation
                     // weight quantized to six fractional digits.
                     assert!(
                         (values.value(0) - expected).abs() <= 1.01e-6,

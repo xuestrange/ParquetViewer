@@ -2,9 +2,12 @@
 use std::sync::Arc;
 
 use parquet::{
-    arrow::arrow_reader::{ArrowReaderMetadata, ArrowReaderOptions},
+    arrow::{
+        ProjectionMask,
+        arrow_reader::{ArrowReaderMetadata, ArrowReaderOptions},
+    },
     file::{
-        metadata::{PageIndexPolicy, ParquetMetaData, ParquetMetaDataReader},
+        metadata::{ColumnChunkMask, PageIndexPolicy, ParquetMetaData, ParquetMetaDataReader},
         reader::ChunkReader,
     },
 };
@@ -17,6 +20,7 @@ const MAX_INDEX_READ_BYTES: u64 = 2 * 1024 * 1024;
 pub(crate) fn for_range<R: ChunkReader>(
     file: &R,
     source: &ArrowReaderMetadata,
+    projection: &ProjectionMask,
     group_index: usize,
     skip: usize,
     count: usize,
@@ -28,19 +32,18 @@ pub(crate) fn for_range<R: ChunkReader>(
         return None;
     }
 
-    // The pinned reader fetches the span covering all indexes in this group.
-    // Cap that span before requesting any data. Require indexes for all leaves
-    // so a partially populated group cannot change decoder behavior.
+    // Parquet fetches one span covering the selected indexes, including gaps.
+    // Bound that span and require valid offsets for every projected leaf.
+    let mask = ColumnChunkMask::from_projection(projection, source.parquet_schema());
     let mut start = u64::MAX;
     let mut end = 0;
-    for column in group.columns() {
-        let offset = u64::try_from(column.offset_index_offset()?).ok()?;
-        let length = u64::try_from(column.offset_index_length()?).ok()?;
-        if offset < 4 || length == 0 {
+    for leaf in mask.column_indices(group.num_columns()) {
+        let range = group.column(leaf).offset_index_range()?;
+        if range.start < 4 || range.is_empty() {
             return None;
         }
-        start = start.min(offset);
-        end = end.max(offset.checked_add(length)?);
+        start = start.min(range.start);
+        end = end.max(range.end);
     }
     if end > file.len() || end.checked_sub(start)? > MAX_INDEX_READ_BYTES {
         return None;
@@ -50,15 +53,14 @@ pub(crate) fn for_range<R: ChunkReader>(
         metadata.file_metadata().clone(),
         vec![group.clone()],
     ))
-    .with_offset_index_policy(PageIndexPolicy::Optional);
+    .with_offset_index_mask(mask.clone())
+    .with_offset_index_policy(PageIndexPolicy::Required);
     reader.read_page_indexes(file).ok()?;
     let indexed = reader.finish().ok()?;
-    let columns = indexed.offset_index()?.first()?;
-    if columns.len() != group.num_columns() {
-        return None;
-    }
-    for (index, column) in columns.iter().zip(group.columns()) {
-        let pages = index.page_locations();
+    let index = indexed.page_index_for_row_group(0);
+    for leaf in mask.column_indices(group.num_columns()) {
+        let column = group.column(leaf);
+        let pages = index.page_locations(leaf)?;
         let start = u64::try_from(
             column
                 .dictionary_page_offset()
